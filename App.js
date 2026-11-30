@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { decode } from 'base64-arraybuffer';
 import * as Clipboard from 'expo-clipboard';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import { getThumbnailAsync } from 'expo-video-thumbnails';
 import { File as FsFile, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -223,6 +224,16 @@ function Intro({ t, onDone }) {
 // link to the pet page on getpawsapp.com, in the sender's language
 const shareLink = (p, t) => `${SHARE_BASE}?id=${p.id}&l=${(t && t.lang) || 'en'}`;
 const shareText = (t, p) => `${t('share_msg', { name: p.name })} ${shareLink(p, t)}`;
+/* Round app icon with the real brand logo (WhatsApp, Viber, Instagram…). */
+function BrandIcon({ name, color, size = 54 }) {
+  const brands = ['whatsapp', 'viber', 'instagram', 'facebook-f', 'facebook-messenger', 'telegram'];
+  const glyph = <FontAwesome6 name={name} size={Math.round(size * 0.48)} color="#fff" brand={brands.includes(name)} solid={!brands.includes(name)} />;
+  const st = { width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' };
+  return Array.isArray(color)
+    ? <LinearGradient colors={color} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={st}>{glyph}</LinearGradient>
+    : <View style={[st, { backgroundColor: color }]}>{glyph}</View>;
+}
+
 /* Themed messages instead of white system alerts. */
 const noticeRef = { current: null };
 function notify(msg) { if (noticeRef.current) noticeRef.current(msg); }
@@ -263,10 +274,10 @@ function ContactSheet({ t, p, onClose }) {
   const open = (url) => Linking.openURL(url).then(onClose, () => notify(t('no_app')));
   const apps = p && p.contact_apps && p.contact_apps.length ? p.contact_apps : ['call'];
   const rows = {
-    call: ['📞', '#3DDC97', t('c_call'), () => open(`tel:${num}`)],
-    sms: ['💬', '#4C8DFF', t('c_sms'), () => open(`sms:${num}`)],
-    whatsapp: ['W', '#25D366', t('c_whatsapp'), () => open(`https://wa.me/${digits}`)],
-    viber: ['V', '#7360F2', t('c_viber'), () => open(`viber://chat?number=%2B${digits}`)],
+    call: ['phone', '#3DDC97', t('c_call'), () => open(`tel:${num}`)],
+    sms: ['comment-sms', '#4C8DFF', t('c_sms'), () => open(`sms:${num}`)],
+    whatsapp: ['whatsapp', '#25D366', t('c_whatsapp'), () => open(`https://wa.me/${digits}`)],
+    viber: ['viber', '#7360F2', t('c_viber'), () => open(`viber://chat?number=%2B${digits}`)],
   };
   return (
     <Sheet visible={!!p} onClose={onClose}>
@@ -282,14 +293,14 @@ function ContactSheet({ t, p, onClose }) {
           const [ic, col, label, fn] = rows[a];
           return (
             <Pressable key={a} onPress={fn} style={({ pressed }) => [s.repRow, pressed && { opacity: 0.6 }]}>
-              <View style={[s.invIc, { width: 40, height: 40, borderRadius: 20, backgroundColor: col }]}><Text style={[s.invIcTxt, { fontSize: 16 }]}>{ic}</Text></View>
+              <BrandIcon name={ic} color={col} size={40} />
               <Text style={[s.rowName, { flex: 1 }]}>{label.replace(/^\S+\s/, (m) => (/[A-Za-z]/.test(m) ? m : ''))}</Text>
               <Text style={{ color: C.mut, fontSize: 18 }}>›</Text>
             </Pressable>
           );
         })}
         <Pressable onPress={async () => { await Clipboard.setStringAsync(p.contact_phone); setCopied(true); }} style={({ pressed }) => [s.repRow, pressed && { opacity: 0.6 }]}>
-          <View style={[s.invIc, { width: 40, height: 40, borderRadius: 20, backgroundColor: '#3a3844' }]}><Text style={[s.invIcTxt, { fontSize: 16 }]}>⧉</Text></View>
+          <BrandIcon name="copy" color="#3a3844" size={40} />
           <Text style={[s.rowName, { flex: 1 }]}>{copied ? t('copied') : t('copy_num')}</Text>
         </Pressable>
         <Btn label={t('cancel')} secondary onPress={onClose} style={{ marginTop: 6 }} />
@@ -359,15 +370,16 @@ function InviteButtons({ t, p, onDone, send }) {
     try { await Linking.openURL(url); onDone && onDone(); } catch (e) { if (fallback) { try { await Linking.openURL(fallback); onDone && onDone(); return; } catch (e2) {} } Share.share({ message: msg }).catch(() => {}); }
   };
   const copy = async () => { await Clipboard.setStringAsync(msg); setCopied(true); setTimeout(() => setCopied(false), 2500); };
+  const IG = ['#FEDA75', '#FA7E1E', '#D62976', '#962FBF', '#4F5BD5'];
   const items = [
-    ['WhatsApp', '#25D366', 'W', () => open(`whatsapp://send?text=${encodeURIComponent(msg)}`, `https://wa.me/?text=${encodeURIComponent(msg)}`)],
-    ['Viber', '#7360F2', 'V', () => open(`viber://forward?text=${encodeURIComponent(msg)}`)],
-    ['Instagram', '#E1306C', 'IG', async () => { await copy(); open('instagram://direct-inbox', 'https://www.instagram.com/direct/inbox/'); }],
-    ['Facebook', '#1877F2', 'f', () => open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareLink(p, t))}`)],
-    ['Messenger', '#0084FF', 'M', () => open(`fb-messenger://share/?link=${encodeURIComponent(shareLink(p, t))}`, `https://www.facebook.com/dialog/send?link=${encodeURIComponent(shareLink(p, t))}&redirect_uri=${encodeURIComponent(shareLink(p, t))}`)],
-    ['Telegram', '#229ED9', 'T', () => open(`tg://msg?text=${encodeURIComponent(msg)}`, `https://t.me/share/url?url=${encodeURIComponent(shareLink(p, t))}&text=${encodeURIComponent(msg)}`)],
-    [copied ? t('copied') : t('copy_link'), '#3a3844', '🔗', copy],
-    [t('more'), '#3a3844', '⋯', () => Share.share({ message: msg }).catch(() => {})],
+    ['WhatsApp', '#25D366', 'whatsapp', () => open(`whatsapp://send?text=${encodeURIComponent(msg)}`, `https://wa.me/?text=${encodeURIComponent(msg)}`)],
+    ['Viber', '#7360F2', 'viber', () => open(`viber://forward?text=${encodeURIComponent(msg)}`)],
+    ['Instagram', IG, 'instagram', async () => { await copy(); open('instagram://direct-inbox', 'https://www.instagram.com/direct/inbox/'); }],
+    ['Facebook', '#1877F2', 'facebook-f', () => open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareLink(p, t))}`)],
+    ['Messenger', ['#00B2FF', '#006AFF', '#A033FF'], 'facebook-messenger', () => open(`fb-messenger://share/?link=${encodeURIComponent(shareLink(p, t))}`, `https://www.facebook.com/dialog/send?link=${encodeURIComponent(shareLink(p, t))}&redirect_uri=${encodeURIComponent(shareLink(p, t))}`)],
+    ['Telegram', '#229ED9', 'telegram', () => open(`tg://msg?text=${encodeURIComponent(msg)}`, `https://t.me/share/url?url=${encodeURIComponent(shareLink(p, t))}&text=${encodeURIComponent(msg)}`)],
+    [copied ? t('copied') : t('copy_link'), '#3a3844', 'link', copy],
+    [t('more'), '#3a3844', 'ellipsis', () => Share.share({ message: msg }).catch(() => {})],
   ];
   return (
     <View>
@@ -383,7 +395,7 @@ function InviteButtons({ t, p, onDone, send }) {
       <View style={s.invGrid}>
         {items.map(([lb, col, ic, fn]) => (
           <Pressable key={lb} onPress={fn} style={({ pressed }) => [s.invItem, pressed && { opacity: 0.6 }]}>
-            <View style={[s.invIc, { backgroundColor: col }]}><Text style={s.invIcTxt}>{ic}</Text></View>
+            <BrandIcon color={col} name={ic} />
             <Text style={s.invLb} numberOfLines={1}>{lb}</Text>
           </Pressable>
         ))}
@@ -1416,6 +1428,9 @@ function Mine({ t, lang, uid, refreshKey, onPost, posted, clearPosted }) {
   const [view, setView] = useState(null);
   const [invite, setInvite] = useState(null);
   const [boost, setBoost] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const { width: winW } = useWindowDimensions();
+  const tile = Math.floor((winW - 32 - 4) / 3);
   const [err, setErr] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async () => {
@@ -1453,43 +1468,102 @@ function Mine({ t, lang, uid, refreshKey, onPost, posted, clearPosted }) {
             <Text style={[s.mutTxt, { marginVertical: 14 }]}>{t('empty_mine')}</Text>
             <Btn label={t('btn_post')} onPress={onPost} />
           </View>
-        ) : pets.map((p) => {
-          const l = levelOf(p.paws_count || 0), next = LEVELS[l + 1];
-          return (
-            <View key={p.id} style={s.myCard}>
-              <Pressable onPress={() => setView(p)}>
-                <Image source={{ uri: photoUrl(p.photo_path) }} style={s.myImg} contentFit="cover" transition={150} />
-                <View style={s.myPaws}><Feet size={16} /><Text style={s.giTxt}>{fmt(p.paws_count, lang)}</Text></View>
-                {!!p.video_path && <View style={s.vidBadge}><Text style={s.giTxt}>▶ 3s</Text></View>}
-                <AwardFrame award={p._award} t={t} lang={lang} top={10} />
-                {p.status === 'hidden' && <View style={s.giHidden}><Text style={s.giTxt}>{t('status_hidden')}</Text></View>}
+        ) : (
+          <View style={s.igGrid}>
+            {pets.map((p) => (
+              <Pressable key={p.id} onPress={() => setDetail(p)} style={({ pressed }) => [s.igTile, { width: tile, height: tile }, pressed && { opacity: 0.7 }]}>
+                <Image source={{ uri: photoUrl(p.photo_path) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+                <LinearGradient colors={['transparent', 'rgba(0,0,0,0.65)']} style={s.igFade} pointerEvents="none" />
+                <View style={s.igPaws}><Feet size={14} /><Text style={s.igTxt}>{fmt(p.paws_count, lang)}</Text></View>
+                <View style={s.igIcons}>
+                  {!!p._award && <Text style={s.igIco}>🏆</Text>}
+                  {isFeatured(p) && <Text style={s.igIco}>⭐</Text>}
+                  {!!p.video_path && <FontAwesome6 name="play" size={12} color="#fff" solid />}
+                </View>
+                {p.status === 'hidden' && <View style={s.giHidden}><Text style={s.giTxt} numberOfLines={1}>{t('status_hidden')}</Text></View>}
               </Pressable>
-              <View style={{ padding: 14 }}>
-                <Text style={s.rowName}>{p.name}</Text>
-                <Text style={s.rowSub}>{flagOf(p.country_code)} {p.city || countryName(p.country_code, lang)} · {agoText(p.created_at, t)}</Text>
-                {!!p.caption && <Text style={[s.rowSub, { color: C.txt, marginTop: 6 }]}>{p.caption}</Text>}
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                  {!!p.song_id && <Text style={s.tag}>♪ {p.song_title}</Text>}
-                  {!!p.contact_phone && <Text style={s.tag}>📞 {p.contact_phone}</Text>}
-                  <Text style={s.tag}>{l >= 0 ? `${LEVELS[l][2]} ${t(LEVELS[l][1])}` : t('ms_new')}{next ? ` · ${t('ms_left', { n: fmt(next[0] - (p.paws_count || 0), lang) })}` : ''}</Text>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                  <Btn label={'✏️ ' + t('edit')} secondary onPress={() => setEdit(p)} style={{ flex: 1 }} />
-                  <Btn label={'↗ ' + t('invite')} secondary onPress={() => setInvite(p)} style={{ flex: 1 }} />
-                </View>
-                <Btn label={isFeatured(p) ? '⭐ ' + t('boost_on', { time: untilText(p.featured_until, lang) }) : '🚀 ' + t('boost')} onPress={() => setBoost(p)} style={{ marginTop: 10 }} />
-              </View>
-            </View>
-          );
-        })}
+            ))}
+            {Array.from({ length: Math.max(0, 9 - pets.length) }).map((_, i) => (
+              <Pressable key={'e' + i} onPress={onPost} style={[s.igTile, s.igEmpty, { width: tile, height: tile }]}>
+                {i === 0 ? <><Text style={{ color: C.g2, fontSize: 30, fontWeight: '300' }}>+</Text><Text style={[s.rowSub, { fontSize: 11 }]}>{t('btn_post')}</Text></> : null}
+              </Pressable>
+            ))}
+          </View>
+        )}
         <MyAds t={t} lang={lang} uid={uid} refreshKey={refreshKey} />
         <Text style={[s.rowSub, { textAlign: 'center', marginTop: 24, opacity: 0.5 }]}>ID {uid.slice(0, 8)}</Text>
       </ScrollView>
       {edit && <EditPost t={t} lang={lang} p={edit} rewards={rewards.filter((r) => r.pet_id === edit.id)} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
       {view && <PetView p={view} t={t} lang={lang} uid={uid} onClose={() => setView(null)} />}
+      {detail && <PostDetail t={t} lang={lang} p={detail} onClose={() => setDetail(null)}
+        onBoost={() => { const p = detail; setDetail(null); setBoost(p); }}
+        onEdit={() => { const p = detail; setDetail(null); setEdit(p); }}
+        onInvite={() => { const p = detail; setDetail(null); setInvite(p); }} />}
       <InviteSheet t={t} p={invite} posted={invite && invite._posted} onClose={() => setInvite(null)} />
       <BoostSheet t={t} lang={lang} p={boost} onClose={() => setBoost(null)} onInvite={(p) => { setBoost(null); setInvite(p); }} />
     </View>
+  );
+}
+
+/* One of my posts, opened from the grid: big photo/video, stats and actions. */
+function PostDetail({ t, lang, p, onClose, onBoost, onEdit, onInvite }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const n = p.paws_count || 0, l = levelOf(n), next = LEVELS[l + 1];
+  const from = l >= 0 ? LEVELS[l][0] : 0;
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top }}>
+        <View style={s.editTop}>
+          <Pressable onPress={onClose} hitSlop={12}><Text style={{ color: C.txt, fontSize: 16, fontWeight: '700' }}>‹ {t('my_posts')}</Text></Pressable>
+          <View />
+          <Pressable onPress={onEdit} hitSlop={12}><Text style={{ color: C.g2, fontSize: 16, fontWeight: '800' }}>{t('edit')}</Text></Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}>
+          <View style={{ width, height: width * 1.1, backgroundColor: '#000' }}>
+            <Image source={{ uri: photoUrl(p.photo_path) }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={30} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} />
+            <Image source={{ uri: photoUrl(p.photo_path) }} style={StyleSheet.absoluteFill} contentFit="contain" />
+            {!!p.video_path && <LoopVideo uri={photoUrl(p.video_path)} style={StyleSheet.absoluteFill} />}
+            <AwardFrame award={p._award} t={t} lang={lang} top={12} />
+          </View>
+          <View style={{ padding: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.petName}>{p.name}</Text>
+                <Text style={s.rowSub}>{flagOf(p.country_code)} {p.city || countryName(p.country_code, lang)} · {agoText(p.created_at, t)}</Text>
+              </View>
+              <View style={{ alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Feet size={22} color={C.g2} /><Text style={[s.statN, { fontSize: 24 }]}>{fmt(n, lang)}</Text></View>
+                <Text style={s.rowSub}>{t('paws')}</Text>
+              </View>
+            </View>
+            {!!p.caption && <Text style={[s.caption, { color: C.txt }]}>{p.caption}</Text>}
+            <View style={[s.box, { marginTop: 14 }]}>
+              <Text style={s.rowName}>{l >= 0 ? `${LEVELS[l][2]} ${t(LEVELS[l][1])}` : t('ms_new')}</Text>
+              {next && <>
+                <View style={[s.msBar, { marginTop: 10, height: 8, flex: 0 }]}><LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: '100%', width: `${Math.round(((n - from) / (next[0] - from)) * 100)}%` }} /></View>
+                <Text style={[s.rowSub, { marginTop: 6 }]}>{t('ms_left', { n: fmt(next[0] - n, lang) })} {next[2]}</Text>
+              </>}
+            </View>
+            <Pressable onPress={onBoost} style={{ marginTop: 16 }}>
+              <LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.btn, { paddingVertical: 17 }]}>
+                <Text style={[s.btnTxt, { fontSize: 17 }]}>{isFeatured(p) ? '⭐ ' + t('boost_on', { time: untilText(p.featured_until, lang) }) : '🚀 ' + t('boost')}</Text>
+              </LinearGradient>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+              <Btn label={'↗ ' + t('invite')} secondary onPress={onInvite} style={{ flex: 1 }} />
+              <Btn label={'✏️ ' + t('edit')} secondary onPress={onEdit} style={{ flex: 1 }} />
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
+              {!!p.song_id && <Text style={s.tag}>♪ {p.song_title} · {p.song_artist}</Text>}
+              {!!p.contact_phone && <Text style={s.tag}>📞 {p.contact_phone}</Text>}
+              {!!p.video_path && <Text style={s.tag}>▶ Video 3 s</Text>}
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
@@ -1766,4 +1840,12 @@ const s = StyleSheet.create({
   adLabel: { color: C.g2, fontWeight: '900', letterSpacing: 1, fontSize: 12, marginBottom: 8, textTransform: 'uppercase' },
   adTag: { position: 'absolute', top: 64, left: 16, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   adTagTxt: { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  igGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, borderRadius: 14, overflow: 'hidden' },
+  igTile: { backgroundColor: C.card, overflow: 'hidden' },
+  igEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.03)' },
+  igFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%' },
+  igPaws: { position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  igTxt: { color: '#fff', fontWeight: '800', fontSize: 12.5, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
+  igIcons: { position: 'absolute', right: 6, top: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  igIco: { fontSize: 12 },
 });
