@@ -341,7 +341,8 @@
    "ads_active": "Aktivan do {date}",
    "ads_pending": "Na proveri",
    "ads_rejected": "Odbijen",
-   "ads_ended": "Završen"
+   "ads_ended": "Završen",
+   "copy_num": "Kopiraj broj"
   },
   "en": {
    "nav_how": "How it works",
@@ -684,7 +685,8 @@
    "ads_active": "Active until {date}",
    "ads_pending": "In review",
    "ads_rejected": "Rejected",
-   "ads_ended": "Ended"
+   "ads_ended": "Ended",
+   "copy_num": "Copy number"
   },
   "de": {
    "nav_how": "So funktioniert's",

@@ -171,6 +171,7 @@ function Root() {
         </View>
       </Modal>
 
+      <NoticeHost t={t} />
       {/* every start: the elephant turns its head */}
       {intro && <Intro t={t} onDone={() => setIntro(false)} />}
     </View>
@@ -222,20 +223,79 @@ function Intro({ t, onDone }) {
 // link to the pet page on getpawsapp.com, in the sender's language
 const shareLink = (p, t) => `${SHARE_BASE}?id=${p.id}&l=${(t && t.lang) || 'en'}`;
 const shareText = (t, p) => `${t('share_msg', { name: p.name })} ${shareLink(p, t)}`;
-function contactOwner(t, p) {
-  const num = (p.contact_phone || '').replace(/[^0-9+]/g, '');
-  if (!num) return;
-  const digits = num.replace(/\D/g, '');
-  const intl = num.startsWith('+') ? digits : digits;
-  const open = (url) => Linking.openURL(url).catch(() => Alert.alert('Paws', t('no_app')));
-  const apps = (p.contact_apps && p.contact_apps.length ? p.contact_apps : ['call']);
-  const btn = {
-    call: { text: t('c_call'), onPress: () => open(`tel:${num}`) },
-    sms: { text: t('c_sms'), onPress: () => open(`sms:${num}`) },
-    whatsapp: { text: t('c_whatsapp'), onPress: () => open(`https://wa.me/${intl}`) },
-    viber: { text: t('c_viber'), onPress: () => open(`viber://chat?number=%2B${intl}`) },
+/* Themed messages instead of white system alerts. */
+const noticeRef = { current: null };
+function notify(msg) { if (noticeRef.current) noticeRef.current(msg); }
+function NoticeHost({ t }) {
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { noticeRef.current = setMsg; return () => { noticeRef.current = null; }; }, []);
+  return (
+    <Sheet visible={!!msg} onClose={() => setMsg(null)}>
+      <View style={{ alignItems: 'center', paddingTop: 6 }}>
+        <LinearGradient colors={GRAD} style={[s.logoMark, { width: 52, height: 52, borderRadius: 16 }]}><Feet size={34} /></LinearGradient>
+        <Text style={[s.sheetH, { textAlign: 'center', marginTop: 14, fontSize: 18, lineHeight: 25 }]}>{msg}</Text>
+        <Btn label="OK" onPress={() => setMsg(null)} style={{ marginTop: 18, alignSelf: 'stretch' }} />
+      </View>
+    </Sheet>
+  );
+}
+function ConfirmSheet({ visible, title, text, okLabel, cancelLabel, danger, onOk, onClose }) {
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <Text style={[s.sheetH, { marginTop: 4 }]}>{title}</Text>
+      {!!text && <Text style={[s.mutTxt, { textAlign: 'left', marginTop: 6 }]}>{text}</Text>}
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 20 }}>
+        <Btn label={cancelLabel} secondary onPress={onClose} style={{ flex: 1 }} />
+        <Pressable onPress={onOk} style={[s.btn, { flex: 1, backgroundColor: danger ? '#E5484D' : C.g1 }]}><Text style={s.btnTxt}>{okLabel}</Text></Pressable>
+      </View>
+    </Sheet>
+  );
+}
+
+const DIAL = { RS: '381', HR: '385', BA: '387', ME: '382', MK: '389', SI: '386', BG: '359', RO: '40', HU: '36', GR: '30', AL: '355', DE: '49', AT: '43', CH: '41', IT: '39', FR: '33', ES: '34', PT: '351', NL: '31', BE: '32', GB: '44', IE: '353', SE: '46', NO: '47', DK: '45', FI: '358', PL: '48', CZ: '420', SK: '421', TR: '90', RU: '7', UA: '380', US: '1', CA: '1', AU: '61', JP: '81', BR: '55' };
+/* Contact the owner: themed sheet with the ways the owner allowed. */
+function ContactSheet({ t, p, onClose }) {
+  const num = ((p && p.contact_phone) || '').replace(/[^0-9+]/g, '');
+  // WhatsApp and Viber need the international number: 061… in Serbia becomes 38161…
+  const digits = (() => { const d = num.replace(/\D/g, ''); if (num.startsWith('+') || num.startsWith('00')) return d.replace(/^00/, ''); const cc = DIAL[(p && p.country_code) || 'RS']; return cc ? cc + d.replace(/^0/, '') : d; })();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { setCopied(false); }, [p]);
+  const open = (url) => Linking.openURL(url).then(onClose, () => notify(t('no_app')));
+  const apps = p && p.contact_apps && p.contact_apps.length ? p.contact_apps : ['call'];
+  const rows = {
+    call: ['📞', '#3DDC97', t('c_call'), () => open(`tel:${num}`)],
+    sms: ['💬', '#4C8DFF', t('c_sms'), () => open(`sms:${num}`)],
+    whatsapp: ['W', '#25D366', t('c_whatsapp'), () => open(`https://wa.me/${digits}`)],
+    viber: ['V', '#7360F2', t('c_viber'), () => open(`viber://chat?number=%2B${digits}`)],
   };
-  Alert.alert(t('contact_q'), `${p.name} · ${p.contact_phone}`, [...apps.filter((a) => btn[a]).map((a) => btn[a]), { text: t('cancel'), style: 'cancel' }]);
+  return (
+    <Sheet visible={!!p} onClose={onClose}>
+      {p && <>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, paddingRight: 40 }}>
+          <Image source={{ uri: photoUrl(p.photo_path) }} style={{ width: 56, height: 56, borderRadius: 16 }} contentFit="cover" />
+          <View style={{ flex: 1 }}>
+            <Text style={s.sheetH} numberOfLines={1}>{t('contact_q')}</Text>
+            <Text style={s.rowSub} numberOfLines={1}>{p.name} · {p.contact_phone}</Text>
+          </View>
+        </View>
+        {apps.filter((a) => rows[a]).map((a) => {
+          const [ic, col, label, fn] = rows[a];
+          return (
+            <Pressable key={a} onPress={fn} style={({ pressed }) => [s.repRow, pressed && { opacity: 0.6 }]}>
+              <View style={[s.invIc, { width: 40, height: 40, borderRadius: 20, backgroundColor: col }]}><Text style={[s.invIcTxt, { fontSize: 16 }]}>{ic}</Text></View>
+              <Text style={[s.rowName, { flex: 1 }]}>{label.replace(/^\S+\s/, (m) => (/[A-Za-z]/.test(m) ? m : ''))}</Text>
+              <Text style={{ color: C.mut, fontSize: 18 }}>›</Text>
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={async () => { await Clipboard.setStringAsync(p.contact_phone); setCopied(true); }} style={({ pressed }) => [s.repRow, pressed && { opacity: 0.6 }]}>
+          <View style={[s.invIc, { width: 40, height: 40, borderRadius: 20, backgroundColor: '#3a3844' }]}><Text style={[s.invIcTxt, { fontSize: 16 }]}>⧉</Text></View>
+          <Text style={[s.rowName, { flex: 1 }]}>{copied ? t('copied') : t('copy_num')}</Text>
+        </Pressable>
+        <Btn label={t('cancel')} secondary onPress={onClose} style={{ marginTop: 6 }} />
+      </>}
+    </Sheet>
+  );
 }
 async function setPaw(uid, p, on) {
   if (!on) return supabase.from('paws').delete().eq('pet_id', p.id).eq('user_id', uid);
@@ -292,7 +352,7 @@ function InviteButtons({ t, p, onDone, send }) {
   const [fileBusy, setFileBusy] = useState(false);
   const sendFile = async () => {
     setFileBusy(true);
-    try { await shareMedia(p, t); } catch (e) { Alert.alert('Paws', t('err_net')); }
+    try { await shareMedia(p, t); } catch (e) { notify(t('err_net')); }
     setFileBusy(false);
   };
   const open = async (url, fallback) => {
@@ -652,6 +712,7 @@ function Feed({ t, lang, uid, refreshKey, paused }) {
   const [sound, setSound] = useState(true);
   const [reportP, setReportP] = useState(null);
   const [inviteP, setInviteP] = useState(null);
+  const [contactP, setContactP] = useState(null);
   const [place] = usePlace();
   const [ads, setAds] = useState([]);
   const [adForm, setAdForm] = useState(false);
@@ -726,7 +787,7 @@ function Feed({ t, lang, uid, refreshKey, paused }) {
   useEffect(() => { setItems([]); setEnd(false); load(true); }, [cat, refreshKey]); // eslint-disable-line
 
   async function togglePaw(p, onlyOn) {
-    if (p.owner_id === uid) { Alert.alert('Paws', t('own_paw')); return; }
+    if (p.owner_id === uid) { notify(t('own_paw')); return; }
     const has = liked.has(p.id);
     if (onlyOn && has) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -765,7 +826,7 @@ function Feed({ t, lang, uid, refreshKey, paused }) {
           ) : (
             <Slide p={p} h={h} t={t} lang={lang} playing={active === p.id && !paused} on={liked.has(p.id)} burst={burst === p.id} sound={sound}
               onTap={() => onTap(p)} onPaw={() => togglePaw(p)} onShare={() => setInviteP(p)}
-              onReport={() => setReportP(p)} onContact={() => contactOwner(t, p)} onSound={toggleSound} />
+              onReport={() => setReportP(p)} onContact={() => setContactP(p)} onSound={toggleSound} />
           )}
           ListEmptyComponent={
             <View style={[s.center, { height: h }]}>
@@ -784,6 +845,7 @@ function Feed({ t, lang, uid, refreshKey, paused }) {
         ))}
       </ScrollView>
       <ReportSheet t={t} p={reportP} uid={uid} onClose={() => setReportP(null)} />
+      <ContactSheet t={t} p={contactP} onClose={() => setContactP(null)} />
       {adForm && <AdForm t={t} lang={lang} uid={uid} onClose={() => setAdForm(false)} />}
       <InviteSheet t={t} p={inviteP} uid={uid} onClose={() => setInviteP(null)} />
     </View>
@@ -853,6 +915,7 @@ function PetView({ p, t, lang, uid, onClose }) {
   const [n, setN] = useState(p?.paws_count || 0);
   const [playing, setPlaying] = useState(false);
   const [inv, setInv] = useState(false);
+  const [cont, setCont] = useState(false);
   const [award, setAward] = useState(p?._award || null);
   useEffect(() => { if (p) loadAwards([p.id]).then((a) => setAward(a[p.id] || null)); }, [p]);
   useEffect(() => {
@@ -863,7 +926,7 @@ function PetView({ p, t, lang, uid, onClose }) {
   }, [p, uid]);
   if (!p) return null;
   async function paw() {
-    if (p.owner_id === uid) { Alert.alert('Paws', t('own_paw')); return; }
+    if (p.owner_id === uid) { notify(t('own_paw')); return; }
     const was = on; setOn(!was); setN((x) => x + (was ? -1 : 1));
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const { error } = await setPaw(uid, p, !was);
@@ -897,11 +960,12 @@ function PetView({ p, t, lang, uid, onClose }) {
             </Pressable>
             <Btn label={'↗ ' + (p.owner_id === uid ? t('invite') : t('send'))} secondary onPress={() => setInv(true)} style={{ flex: 1 }} />
           </View>
-          {!!p.contact_phone && <Btn label={'📞 ' + t('contact_q')} onPress={() => contactOwner(t, p)} style={{ marginTop: 10 }} />}
+          {!!p.contact_phone && <Btn label={'📞 ' + t('contact_q')} onPress={() => setCont(true)} style={{ marginTop: 10 }} />}
           {!!p.credit && <Text style={[s.credit, { color: C.mut }]}>📷 {p.credit}</Text>}
         </ScrollView>
       </View>
       <InviteSheet t={t} p={inv ? p : null} uid={uid} onClose={() => setInv(false)} />
+      <ContactSheet t={t} p={cont ? p : null} onClose={() => setCont(false)} />
     </Modal>
   );
 }
@@ -1215,7 +1279,7 @@ function Post({ t, lang, uid, detector, onDone }) {
   async function pick() {
     setErr(null);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Alert.alert('Paws', t('perm')); return; }
+    if (!perm.granted) { notify(t('perm')); return; }
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: videoSupported ? ['images', 'videos'] : ['images'], quality: 1, videoMaxDuration: 10 });
     if (r.canceled || !r.assets?.[0]) return;
     const a = r.assets[0];
@@ -1504,16 +1568,14 @@ function EditPost({ t, lang, p, rewards, onClose, onSaved }) {
     if (cOn) AsyncStorage.setItem('paws-phone', phone.trim()).catch(() => {});
     onSaved();
   }
-  function del() {
-    Alert.alert(t('delete'), t('delete_q'), [
-      { text: t('cancel'), style: 'cancel' },
-      { text: t('delete'), style: 'destructive', onPress: async () => {
-        await supabase.from('pets').delete().eq('id', p.id);
-        await supabase.storage.from('pet-photos').remove([p.photo_path]);
-        onSaved();
-      } },
-    ], { cancelable: true });
+  const [askDel, setAskDel] = useState(false);
+  async function doDelete() {
+    setAskDel(false);
+    await supabase.from('pets').delete().eq('id', p.id);
+    await supabase.storage.from('pet-photos').remove(p.video_path ? [p.photo_path, p.video_path] : [p.photo_path]);
+    onSaved();
   }
+  const del = () => setAskDel(true);
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top }}>
@@ -1561,6 +1623,7 @@ function EditPost({ t, lang, p, rewards, onClose, onSaved }) {
           <Btn label={'🗑 ' + t('delete')} secondary onPress={del} style={{ marginTop: 20 }} />
         </ScrollView>
         <SongPicker visible={songOpen} t={t} onClose={() => setSongOpen(false)} onPick={(r) => { setSong(r); setSongOpen(false); }} />
+        <ConfirmSheet visible={askDel} title={t('delete')} text={t('delete_q')} okLabel={t('delete')} cancelLabel={t('cancel')} danger onOk={doDelete} onClose={() => setAskDel(false)} />
       </View>
     </Modal>
   );
