@@ -28,6 +28,7 @@ import {
 
 const C = { bg: '#0C0B10', bg2: '#131218', card: '#18171F', line: 'rgba(255,255,255,0.08)', txt: '#F5F3F8', mut: '#9B97A8', g1: '#FF4F7B', g2: '#FF9248', ok: '#3DDC97' };
 const GRAD = [C.g1, C.g2];
+const LOGO_GRAD = ['#3F89D0', '#0F2E66']; // matches the app icon
 const PAGE = 15;
 const PET_FIELDS = 'id,owner_id,name,category,city,country_code,caption,photo_path,paws_count,featured_until,credit,created_at,contact_phone,contact_apps,song_id,song_title,song_artist,song_cover';
 const PET_FIELDS_OLD = 'id,owner_id,name,category,city,country_code,caption,photo_path,paws_count,featured_until,credit,created_at';
@@ -108,7 +109,7 @@ function Root() {
       <Detector ref={detector} />
       <View style={s.header}>
         <View style={s.logoRow}>
-          <LinearGradient colors={GRAD} style={s.logoMark}><Feet size={22} /></LinearGradient>
+          <LinearGradient colors={LOGO_GRAD} style={s.logoMark}><Feet size={22} /></LinearGradient>
           <Text style={s.logoTxt}>Paws</Text>
         </View>
         <Pressable onPress={() => setLangOpen(true)} style={s.langBtn}><Text style={s.langTxt}>{LANG_FLAGS[lang]} {lang.toUpperCase()}</Text></Pressable>
@@ -211,7 +212,7 @@ function Intro({ t, onDone }) {
           <LinearGradient colors={[C.bg, 'transparent', 'transparent', C.bg]} locations={[0, 0.18, 0.8, 1]} style={StyleSheet.absoluteFill} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 }}>
-          <LinearGradient colors={GRAD} style={[s.logoMark, { width: 52, height: 52, borderRadius: 16 }]}><Feet size={36} /></LinearGradient>
+          <LinearGradient colors={LOGO_GRAD} style={[s.logoMark, { width: 52, height: 52, borderRadius: 16 }]}><Feet size={36} /></LinearGradient>
           <Text style={[s.logoTxt, { fontSize: 40 }]}>Paws</Text>
         </View>
         <Text style={[s.mutTxt, { marginTop: 28, fontSize: 12 }]}>{t('tap_skip')}</Text>
@@ -243,7 +244,7 @@ function NoticeHost({ t }) {
   return (
     <Sheet visible={!!msg} onClose={() => setMsg(null)}>
       <View style={{ alignItems: 'center', paddingTop: 6 }}>
-        <LinearGradient colors={GRAD} style={[s.logoMark, { width: 52, height: 52, borderRadius: 16 }]}><Feet size={34} /></LinearGradient>
+        <LinearGradient colors={LOGO_GRAD} style={[s.logoMark, { width: 52, height: 52, borderRadius: 16 }]}><Feet size={34} /></LinearGradient>
         <Text style={[s.sheetH, { textAlign: 'center', marginTop: 14, fontSize: 18, lineHeight: 25 }]}>{msg}</Text>
         <Btn label="OK" onPress={() => setMsg(null)} style={{ marginTop: 18, alignSelf: 'stretch' }} />
       </View>
@@ -1581,7 +1582,7 @@ function BoostSheet({ t, lang, p, onClose, onInvite }) {
     <Sheet visible={!!p} onClose={onClose}>
       {p && <ScrollView style={{ maxHeight: 620 }} showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: 'center' }}>
-          <LinearGradient colors={GRAD} style={[s.logoMark, { width: 56, height: 56, borderRadius: 18 }]}><Text style={{ fontSize: 28 }}>🚀</Text></LinearGradient>
+          <LinearGradient colors={LOGO_GRAD} style={[s.logoMark, { width: 56, height: 56, borderRadius: 18 }]}><Text style={{ fontSize: 28 }}>🚀</Text></LinearGradient>
           <Text style={[s.sheetH, { marginTop: 10, textAlign: 'center' }]}>{t('boost_h', { name: p.name })}</Text>
           <Text style={[s.mutTxt, { marginTop: 4 }]}>{t('boost_p')}</Text>
           {isFeatured(p) && <Text style={[s.rowName, { color: C.ok, marginTop: 8 }]}>⭐ {t('boost_on', { time: untilText(p.featured_until, lang) })}</Text>}

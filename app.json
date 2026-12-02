@@ -2,7 +2,7 @@
   "expo": {
     "name": "Paws",
     "slug": "paws",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -13,9 +13,9 @@
     },
     "android": {
       "package": "com.getpawsapp.paws",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
-        "backgroundColor": "#FF6B60",
+        "backgroundColor": "#1E5AA8",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
