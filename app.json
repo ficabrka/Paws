@@ -2,10 +2,10 @@
   "expo": {
     "name": "Paws",
     "slug": "paws",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#0C0B10",
     "ios": {
       "supportsTablet": false,
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.getpawsapp.paws",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#1E5AA8",
         "foregroundImage": "./assets/android-icon-foreground.png",

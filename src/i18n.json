@@ -342,7 +342,17 @@
    "ads_pending": "Na proveri",
    "ads_rejected": "Odbijen",
    "ads_ended": "Završen",
-   "copy_num": "Kopiraj broj"
+   "copy_num": "Kopiraj broj",
+   "theme": "Tema",
+   "theme_p": "Izaberi kako ti se aplikacija prikazuje. Možeš da promeniš kad god poželiš.",
+   "th_nebo": "Nebo",
+   "th_nebo_d": "Svetla: belo i plavo, narandžaste šape",
+   "th_ponoc": "Ponoć",
+   "th_ponoc_d": "Tamna plava sa zlatnim šapama",
+   "th_livada": "Livada",
+   "th_livada_d": "Krem i zelena, razigrana slova",
+   "th_cisto": "Čisto",
+   "th_cisto_d": "Belo i sivo kao Instagram, crvene šape"
   },
   "en": {
    "nav_how": "How it works",
@@ -686,7 +696,17 @@
    "ads_pending": "In review",
    "ads_rejected": "Rejected",
    "ads_ended": "Ended",
-   "copy_num": "Copy number"
+   "copy_num": "Copy number",
+   "theme": "Theme",
+   "theme_p": "Choose how the app looks. You can change it any time.",
+   "th_nebo": "Sky",
+   "th_nebo_d": "Light: white and blue, orange paws",
+   "th_ponoc": "Midnight",
+   "th_ponoc_d": "Dark blue with golden paws",
+   "th_livada": "Meadow",
+   "th_livada_d": "Cream and green, playful letters",
+   "th_cisto": "Clean",
+   "th_cisto_d": "White and grey like Instagram, red paws"
   },
   "de": {
    "nav_how": "So funktioniert's",

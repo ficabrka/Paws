@@ -3,6 +3,8 @@ import {
   ActivityIndicator, Alert, Animated, FlatList, Linking, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import { THEMES, THEME_ORDER, DEFAULT_THEME, FONT_FILES } from './src/theme';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,8 +28,18 @@ import {
   searchSongs, playSong, stopSong, monthStartISO,
 } from './src/lib';
 
-const C = { bg: '#0C0B10', bg2: '#131218', card: '#18171F', line: 'rgba(255,255,255,0.08)', txt: '#F5F3F8', mut: '#9B97A8', g1: '#FF4F7B', g2: '#FF9248', ok: '#3DDC97' };
-const GRAD = [C.g1, C.g2];
+// Colours and fonts of the active theme. These objects are changed in place by applyTheme(),
+// then the styles are rebuilt and the screens re-render.
+const C = { ...THEMES[DEFAULT_THEME].c };
+let F = THEMES[DEFAULT_THEME].f;
+let DARK = THEMES[DEFAULT_THEME].dark;
+const GRAD = [C.g1, C.g1b];
+function applyTheme(key) {
+  const th = THEMES[key] || THEMES[DEFAULT_THEME];
+  Object.assign(C, th.c); F = th.f; DARK = th.dark;
+  GRAD[0] = C.g1; GRAD[1] = C.g1b;
+  s = buildStyles();
+}
 const LOGO_GRAD = ['#3F89D0', '#0F2E66']; // matches the app icon
 const PAGE = 15;
 const PET_FIELDS = 'id,owner_id,name,category,city,country_code,caption,photo_path,paws_count,featured_until,credit,created_at,contact_phone,contact_apps,song_id,song_title,song_artist,song_cover';
@@ -58,15 +70,20 @@ function LoopVideo({ uri, style }) {
 
 /* ======================================================================= */
 export default function App() {
+  const [fontsOk] = useFonts(FONT_FILES);
+  const [theme, setTheme] = useState(null);
+  useEffect(() => { AsyncStorage.getItem('paws-theme').then((v) => { const k = THEMES[v] ? v : DEFAULT_THEME; applyTheme(k); setTheme(k); }, () => { applyTheme(DEFAULT_THEME); setTheme(DEFAULT_THEME); }); }, []);
+  if (!theme || !fontsOk) return <View style={{ flex: 1, backgroundColor: '#0E2F66' }} />;
+  const change = (k) => { applyTheme(k); setTheme(k); AsyncStorage.setItem('paws-theme', k).catch(() => {}); };
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
-      <Root />
+      <StatusBar style={DARK ? 'light' : 'dark'} />
+      <Root theme={theme} setTheme={change} />
     </SafeAreaProvider>
   );
 }
 
-function Root() {
+function Root({ theme, setTheme }) {
   const insets = useSafeAreaInsets();
   const [lang, setLang] = useState(deviceLang());
   const t = useMemo(() => { const f = makeT(lang); f.lang = lang; return f; }, [lang]);
@@ -76,6 +93,7 @@ function Root() {
   const [intro, setIntro] = useState(true);
   const [welcome, setWelcome] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [posted, setPosted] = useState(null);
   const clearPosted = useCallback(() => setPosted(null), []);
@@ -112,10 +130,13 @@ function Root() {
           <LinearGradient colors={LOGO_GRAD} style={s.logoMark}><Feet size={22} /></LinearGradient>
           <Text style={s.logoTxt}>Paws</Text>
         </View>
+        <Pressable onPress={() => setThemeOpen(true)} style={[s.langBtn, { marginLeft: 'auto', marginRight: 8, paddingHorizontal: 10 }]} accessibilityLabel={t('theme')}>
+          <FontAwesome6 name="palette" size={16} color={C.txt} solid />
+        </Pressable>
         <Pressable onPress={() => setLangOpen(true)} style={s.langBtn}><Text style={s.langTxt}>{LANG_FLAGS[lang]} {lang.toUpperCase()}</Text></Pressable>
       </View>
 
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} key={theme}>
         {!uid ? (
           <View style={s.center}>
             {authErr ? (<>
@@ -150,7 +171,7 @@ function Root() {
             <Text style={s.sheetH}>{t('language')}</Text>
             <ScrollView style={{ maxHeight: 420 }}>
               {Object.keys(I18N).map((l) => (
-                <Pressable key={l} onPress={() => chooseLang(l)} style={[s.langRow, l === lang && { backgroundColor: 'rgba(255,79,123,0.14)' }]}>
+                <Pressable key={l} onPress={() => chooseLang(l)} style={[s.langRow, l === lang && { backgroundColor: C.g1 + '22' }]}>
                   <Text style={s.langRowTxt}>{LANG_FLAGS[l]}  {LANG_NAMES[l]}</Text>
                 </Pressable>
               ))}
@@ -174,9 +195,40 @@ function Root() {
       </Modal>
 
       <NoticeHost t={t} />
+      <ThemeSheet t={t} visible={themeOpen} theme={theme} onPick={(k) => { setThemeOpen(false); setTheme(k); }} onClose={() => setThemeOpen(false)} />
       {/* every start: the elephant turns its head */}
       {intro && <Intro t={t} onDone={() => setIntro(false)} />}
     </View>
+  );
+}
+
+/* ============================== THEME PICKER ============================== */
+function ThemeSheet({ t, visible, theme, onPick, onClose }) {
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <Text style={s.sheetH}>{t('theme')}</Text>
+      <Text style={[s.mutTxt, { textAlign: 'left', marginTop: 4, marginBottom: 12 }]}>{t('theme_p')}</Text>
+      {THEME_ORDER.map((k) => {
+        const th = THEMES[k].c; const on = k === theme;
+        return (
+          <Pressable key={k} onPress={() => onPick(k)} style={({ pressed }) => [s.themeRow, on && { borderColor: C.g1, borderWidth: 2 }, pressed && { opacity: 0.7 }]}>
+            <View style={[s.themePrev, { backgroundColor: th.bg, borderColor: th.line }]}>
+              <View style={{ width: 34, height: 10, borderRadius: 5, backgroundColor: th.g1 }} />
+              <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
+                <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: th.g2 }} />
+                <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: th.card, borderWidth: 1, borderColor: th.line }} />
+                <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: th.txt }} />
+              </View>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.rowName, { fontFamily: THEMES[k].f.h, fontSize: 17 }]}>{t('th_' + k)}</Text>
+              <Text style={s.rowSub}>{t('th_' + k + '_d')}</Text>
+            </View>
+            {on && <FontAwesome6 name="circle-check" size={22} color={C.g1} solid />}
+          </Pressable>
+        );
+      })}
+    </Sheet>
   );
 }
 
@@ -958,7 +1010,7 @@ function PetView({ p, t, lang, uid, onClose }) {
           <Pressable onPress={onClose} style={s.closeX}><Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>✕</Text></Pressable>
         </View>
         <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24 }}>
-          <Text style={s.petName}>{p.name}</Text>
+          <Text style={[s.petName, { color: C.txt }]}>{p.name}</Text>
           <Text style={[s.petPlace, { color: C.mut }]}>{flagOf(p.country_code)} {p.city || countryName(p.country_code, lang)} · {agoText(p.created_at, t)}</Text>
           {!!p.caption && <Text style={[s.caption, { color: C.txt }]}>{p.caption}</Text>}
           {!!p.song_id && (
@@ -1064,7 +1116,7 @@ function Top({ t, lang, uid }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ padding: 12, alignItems: 'center', gap: 8 }}>
         {[['world', '🌍'], ['country', flagOf(place.cc)], ['city', '🏙️'], ['contest', '🏆']].map(([k, e]) => (
           <Pressable key={k} onPress={() => setMode(k)} style={[s.seg, mode === k && s.segOn]}>
-            <Text style={[s.segTxt, mode === k && { color: '#111' }]}>{e} {t('top_' + k)}</Text>
+            <Text style={[s.segTxt, mode === k && { color: C.bg }]}>{e} {t('top_' + k)}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -1086,7 +1138,7 @@ function Top({ t, lang, uid }) {
         {err ? <View style={{ marginTop: 40 }}><Text style={s.errTxt}>{err}</Text><Btn label={t('retry')} onPress={load} style={{ marginTop: 16 }} /></View>
           : (!data || data.key !== mode + '|' + place.cc + '|' + place.city) ? <ActivityIndicator color={C.g1} size="large" style={{ marginTop: 50 }} />
           : mode === 'world' ? (<>
-            <LinearGradient colors={['rgba(255,79,123,0.22)', 'rgba(255,146,72,0.08)']} style={s.weekBox}>
+            <LinearGradient colors={[C.g1 + '33', C.g1 + '0D']} style={s.weekBox}>
               <Text style={s.weekH}>{t('week_b')}</Text>
               <Text style={[s.mutTxt, { textAlign: 'left' }]}>{t('week_p')}</Text>
             </LinearGradient>
@@ -1112,7 +1164,7 @@ function Top({ t, lang, uid }) {
               : data.top.map((p, i) => <Row key={p.id} p={p} lang={lang} pos={i + 1} right={fmt(p.paws_count, lang)} onPress={() => openPet(p)} />)}
           </>)
           : (<>
-            <LinearGradient colors={['rgba(255,194,94,0.22)', 'rgba(255,79,123,0.08)']} style={s.weekBox}>
+            <LinearGradient colors={['#E9B84A33', C.g1 + '0D']} style={s.weekBox}>
               <Text style={s.weekH}>{t('contest_h')}</Text>
               <Text style={[s.mutTxt, { textAlign: 'left', lineHeight: 20 }]}>{t('contest_p')}</Text>
               <View style={{ marginTop: 12, gap: 6 }}>
@@ -1376,13 +1428,13 @@ function Post({ t, lang, uid, detector, onDone }) {
       {check === 'video' && <View style={[s.ai, s.aiWait]}><ActivityIndicator color="#fff" /><Text style={s.aiTxt}>{t('vid_wait')}{'\n'}<Text style={s.aiSmall}>{t('vid_wait2')}</Text></Text></View>}
       {check === 'wait' && <View style={[s.ai, s.aiWait]}><ActivityIndicator color="#fff" /><Text style={s.aiTxt}>{t('ai_wait')}{'\n'}<Text style={s.aiSmall}>{t('ai_wait2')}</Text></Text></View>}
       {check && check !== 'wait' && check !== 'video' && (check.error
-        ? <View style={[s.ai, s.aiNo]}><Text style={[s.aiTxt, { color: '#FF8FA8' }]}>⚠️ {t('ai_err')}{'\n'}<Text style={s.aiSmall}>{t('ai_err2')}</Text></Text>
+        ? <View style={[s.ai, s.aiNo]}><Text style={[s.aiTxt, { color: DARK ? '#FF8FA8' : '#C2253F' }]}>⚠️ {t('ai_err')}{'\n'}<Text style={s.aiSmall}>{t('ai_err2')}</Text></Text>
           <Pressable onPress={() => runCheck(img.small)} style={s.pickBtn}><Text style={{ color: '#fff', fontWeight: '800' }}>↻</Text></Pressable></View>
         : check.animal
-          ? <View style={[s.ai, s.aiOk]}><Text style={[s.aiTxt, { color: '#6BEBB4' }]}>✓ {t('ai_ok')}: {CATS.find((c) => c[0] === check.cat)?.[1]} {t('c_' + check.cat)}{'\n'}<Text style={s.aiSmall}>{Math.round(check.conf * 100)}% {t('ai_sure')}</Text></Text></View>
+          ? <View style={[s.ai, s.aiOk]}><Text style={[s.aiTxt, { color: DARK ? '#6BEBB4' : '#15803D' }]}>✓ {t('ai_ok')}: {CATS.find((c) => c[0] === check.cat)?.[1]} {t('c_' + check.cat)}{'\n'}<Text style={s.aiSmall}>{Math.round(check.conf * 100)}% {t('ai_sure')}</Text></Text></View>
           : check.fake
-            ? <View style={[s.ai, s.aiNo]}><Text style={[s.aiTxt, { color: '#FF8FA8' }]}>✗ {t('fake_frame')}{'\n'}<Text style={s.aiSmall}>{t('fake_frame2')}</Text></Text></View>
-            : <View style={[s.ai, s.aiNo]}><Text style={[s.aiTxt, { color: '#FF8FA8' }]}>✗ {t('ai_no')}{'\n'}<Text style={s.aiSmall}>{t('ai_no2')}</Text></Text></View>)}
+            ? <View style={[s.ai, s.aiNo]}><Text style={[s.aiTxt, { color: DARK ? '#FF8FA8' : '#C2253F' }]}>✗ {t('fake_frame')}{'\n'}<Text style={s.aiSmall}>{t('fake_frame2')}</Text></Text></View>
+            : <View style={[s.ai, s.aiNo]}><Text style={[s.aiTxt, { color: DARK ? '#FF8FA8' : '#C2253F' }]}>✗ {t('ai_no')}{'\n'}<Text style={s.aiSmall}>{t('ai_no2')}</Text></Text></View>)}
 
       <Label>{t('up_name')}</Label>
       <TextInput value={name} onChangeText={setName} maxLength={24} style={s.input} placeholderTextColor={C.mut} />
@@ -1531,7 +1583,7 @@ function PostDetail({ t, lang, p, onClose, onBoost, onEdit, onInvite }) {
           <View style={{ padding: 16 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
-                <Text style={s.petName}>{p.name}</Text>
+                <Text style={[s.petName, { color: C.txt }]}>{p.name}</Text>
                 <Text style={s.rowSub}>{flagOf(p.country_code)} {p.city || countryName(p.country_code, lang)} · {agoText(p.created_at, t)}</Text>
               </View>
               <View style={{ alignItems: 'center' }}>
@@ -1709,24 +1761,36 @@ function Btn({ label, onPress, style, disabled, secondary }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} style={[{ opacity: disabled ? 0.45 : 1 }, style]}>
       {secondary
-        ? <View style={[s.btn, { backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: C.line }]}><Text style={s.btnTxt}>{label}</Text></View>
+        ? <View style={[s.btn, { backgroundColor: C.soft, borderWidth: 1, borderColor: C.line }]}><Text style={[s.btnTxt, { color: C.txt }]}>{label}</Text></View>
         : <LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.btn}><Text style={s.btnTxt}>{label}</Text></LinearGradient>}
     </Pressable>
   );
 }
 const Label = ({ children }) => <Text style={s.label}>{children}</Text>;
 
-const s = StyleSheet.create({
+// Styles are rebuilt whenever the theme changes (see applyTheme).
+const HEAD_STYLES = ['logoTxt', 'petName', 'sheetH', 'pageH', 'welcomeH', 'secH', 'statN', 'weekH'];
+function fontify(o) {
+  for (const [k, st] of Object.entries(o)) {
+    if (!st || typeof st !== 'object' || !('fontSize' in st || 'fontWeight' in st)) continue;
+    const w = parseInt(st.fontWeight || '400', 10);
+    st.fontFamily = HEAD_STYLES.includes(k) ? F.h : w >= 800 ? F.x : w >= 600 ? F.b : F.r;
+    delete st.fontWeight;
+  }
+  return o;
+}
+function buildStyles() {
+  return StyleSheet.create(fontify({
   root: { flex: 1, backgroundColor: C.bg },
   header: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.line },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   logoMark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   logoTxt: { color: C.txt, fontSize: 21, fontWeight: '800', letterSpacing: -0.5 },
-  langBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: C.line },
+  langBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: C.soft, borderWidth: 1, borderColor: C.line },
   langTxt: { color: C.txt, fontWeight: '700', fontSize: 13 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   mutTxt: { color: C.mut, fontSize: 14, textAlign: 'center' },
-  errTxt: { color: '#FF8FA8', fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  errTxt: { color: DARK ? '#FF8FA8' : '#C2253F', fontSize: 15, fontWeight: '700', textAlign: 'center' },
   tabbar: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: 8, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.line },
   tabBtn: { alignItems: 'center', minWidth: 64 },
   tabIc: { fontSize: 21 },
@@ -1755,7 +1819,7 @@ const s = StyleSheet.create({
   railOff: { backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   railIc: { fontSize: 24, color: '#fff' },
   railTxt: { color: '#fff', fontSize: 12, fontWeight: '800', marginTop: 4 },
-  weekBox: { borderRadius: 20, padding: 18, borderWidth: 1, borderColor: 'rgba(255,79,123,0.3)', alignItems: 'flex-start' },
+  weekBox: { borderRadius: 20, padding: 18, borderWidth: 1, borderColor: C.g1 + '4D', alignItems: 'flex-start' },
   weekH: { color: C.txt, fontSize: 17, fontWeight: '800', marginBottom: 4 },
   secH: { color: C.mut, fontSize: 12, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginTop: 22, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
@@ -1765,18 +1829,18 @@ const s = StyleSheet.create({
   rowSub: { color: C.mut, fontSize: 12, marginTop: 1 },
   rowRight: { color: C.txt, fontWeight: '800', fontSize: 14 },
   pageH: { color: C.txt, fontSize: 24, fontWeight: '800', marginBottom: 4 },
-  drop: { height: 230, borderRadius: 20, borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,79,123,0.45)', backgroundColor: 'rgba(255,79,123,0.05)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  drop: { height: 230, borderRadius: 20, borderWidth: 2, borderStyle: 'dashed', borderColor: C.g1 + '73', backgroundColor: C.g1 + '0D', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   ai: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 12, borderRadius: 14 },
-  aiWait: { backgroundColor: 'rgba(255,255,255,0.06)' },
+  aiWait: { backgroundColor: C.soft },
   aiOk: { backgroundColor: 'rgba(61,220,151,0.12)' },
-  aiNo: { backgroundColor: 'rgba(255,79,123,0.12)' },
+  aiNo: { backgroundColor: 'rgba(225,29,72,0.10)' },
   aiTxt: { color: C.txt, fontWeight: '700', fontSize: 14, flex: 1 },
   aiSmall: { fontWeight: '500', fontSize: 12, color: C.mut },
   label: { color: C.mut, fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 },
   input: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 14, height: 48, color: C.txt, fontSize: 15 },
   catWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   catBtn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
-  catOn: { backgroundColor: 'rgba(255,79,123,0.15)', borderColor: 'rgba(255,79,123,0.6)' },
+  catOn: { backgroundColor: C.g1 + '26', borderColor: C.g1 + '99' },
   catTxt: { color: C.txt, fontWeight: '700', fontSize: 13 },
   btn: { height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   btnTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
@@ -1798,12 +1862,12 @@ const s = StyleSheet.create({
   welcomeH: { color: C.txt, fontSize: 34, fontWeight: '800', letterSpacing: -1, lineHeight: 38 },
   intro: { backgroundColor: C.bg, zIndex: 50, elevation: 50 },
   btnRow: { flexDirection: 'row', gap: 8 },
-  btnSec: { backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: C.line },
+  btnSec: { backgroundColor: C.soft, borderWidth: 1, borderColor: C.line },
   closeX: { position: 'absolute', top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   songChip: { marginTop: 10, alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
   songTxt: { color: '#fff', fontWeight: '700', fontSize: 13 },
   seg: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
-  segOn: { backgroundColor: '#fff' },
+  segOn: { backgroundColor: C.txt },
   segTxt: { color: C.txt, fontWeight: '800', fontSize: 13 },
   placeBox: { flexDirection: 'row', gap: 10, marginBottom: 6 },
   box: { marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
@@ -1811,8 +1875,8 @@ const s = StyleSheet.create({
   songPlayIc: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
   pickBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: C.g1 },
   sheet2: { backgroundColor: C.bg2, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingTop: 12, borderWidth: 1, borderColor: C.line },
-  grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', marginBottom: 10 },
-  sheetX: { position: 'absolute', top: 14, right: 14, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 10 },
+  sheetX: { position: 'absolute', top: 14, right: 14, width: 34, height: 34, borderRadius: 17, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   invGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
   invItem: { width: '24%', alignItems: 'center' },
   invIc: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
@@ -1825,14 +1889,14 @@ const s = StyleSheet.create({
   myCard: { borderRadius: 20, overflow: 'hidden', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, marginBottom: 16 },
   myImg: { width: '100%', aspectRatio: 1.25, backgroundColor: '#000' },
   myPaws: { position: 'absolute', left: 10, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14 },
-  tag: { color: C.txt, fontSize: 12, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
+  tag: { color: C.txt, fontSize: 12, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10, backgroundColor: C.soft, overflow: 'hidden' },
   editTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   plan: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
-  planOn: { borderColor: C.g1, backgroundColor: 'rgba(255,79,123,0.10)' },
+  planOn: { borderColor: C.g1, backgroundColor: C.g1 + '1A' },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: C.mut, alignItems: 'center', justifyContent: 'center' },
   radioIn: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.g1 },
   vidBadge: { position: 'absolute', right: 10, top: 10, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10 },
-  fileBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,79,123,0.12)', borderWidth: 1, borderColor: 'rgba(255,79,123,0.35)', marginBottom: 12 },
+  fileBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: C.g1 + '1F', borderWidth: 1, borderColor: C.g1 + '59', marginBottom: 12 },
   awardBorder: { borderWidth: 5, borderColor: '#E9B84A' },
   awardChipWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   awardChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18, maxWidth: '92%' },
@@ -1843,10 +1907,14 @@ const s = StyleSheet.create({
   adTagTxt: { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
   igGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, borderRadius: 14, overflow: 'hidden' },
   igTile: { backgroundColor: C.card, overflow: 'hidden' },
-  igEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.03)' },
+  igEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: C.soft },
   igFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%' },
   igPaws: { position: 'absolute', left: 6, bottom: 5, flexDirection: 'row', alignItems: 'center', gap: 4 },
   igTxt: { color: '#fff', fontWeight: '800', fontSize: 12.5, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
   igIcons: { position: 'absolute', right: 6, top: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
   igIco: { fontSize: 12 },
-});
+  themeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
+  themePrev: { width: 58, height: 50, borderRadius: 12, borderWidth: 1, padding: 8 },
+}));
+}
+let s = buildStyles();
